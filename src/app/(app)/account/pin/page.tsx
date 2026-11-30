@@ -5,7 +5,8 @@ import { staff } from "@/db/schema";
 import { requireStaff } from "@/lib/rbac";
 import { PageHeader } from "@/components/page-header";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { SetPinForm } from "../account-forms";
+import { stepUpSatisfiedNow } from "@/lib/sso-policy";
+import { MicrosoftReauthForm, SetPinForm } from "../account-forms";
 
 export const metadata: Metadata = { title: "Signing PIN" };
 
@@ -16,6 +17,8 @@ export default async function PinPage() {
     columns: { pinHash: true },
   });
   const hasPin = Boolean(person?.pinHash);
+  const isMicrosoft = me.authMethod === "microsoft";
+  const fresh = stepUpSatisfiedNow(me.authMethod, me.authAt);
 
   return (
     <div className="mx-auto max-w-2xl space-y-6">
@@ -30,7 +33,11 @@ export default async function PinPage() {
           </CardTitle>
         </CardHeader>
         <CardContent>
-          <SetPinForm hasPin={hasPin} />
+          {isMicrosoft && !fresh ? (
+            <MicrosoftReauthForm />
+          ) : (
+            <SetPinForm hasPin={hasPin} confirmWithPassword={!isMicrosoft} />
+          )}
         </CardContent>
       </Card>
     </div>

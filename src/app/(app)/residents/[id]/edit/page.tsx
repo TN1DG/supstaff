@@ -32,6 +32,7 @@ export default async function EditResidentPage({
         keyWorkerId: true,
         riskFlags: true,
         supportNotes: true,
+        salesforceId: true,
       },
     }),
     listActiveStaff(staff.siteId),

@@ -20,6 +20,8 @@ export type SessionStaff = {
   siteId: string;
   isAdmin: boolean;
   mustChangePassword: boolean;
+  authMethod: "microsoft" | "password";
+  authAt: number;
 };
 
 function toStaff(u: Session["user"]): SessionStaff {
@@ -31,6 +33,8 @@ function toStaff(u: Session["user"]): SessionStaff {
     siteId: u.siteId,
     isAdmin: u.isAdmin,
     mustChangePassword: u.mustChangePassword,
+    authMethod: u.authMethod ?? "password",
+    authAt: u.authAt ?? 0,
   };
 }
 

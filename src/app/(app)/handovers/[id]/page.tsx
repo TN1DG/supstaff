@@ -6,6 +6,7 @@ import { PenLine, CheckCircle2, AlertTriangle } from "lucide-react";
 import { getDb } from "@/db";
 import { handovers, outbox } from "@/db/schema";
 import { requireCareStaff } from "@/lib/rbac";
+import { canAccessHandover } from "@/lib/agency";
 import {
   buildHandoverPayload,
   handoverToText,
@@ -46,7 +47,7 @@ export default async function HandoverPage({
       acknowledgements: { with: { staff: { columns: { name: true } } } },
     },
   });
-  if (!handover) notFound();
+  if (!handover || !canAccessHandover(staff, handover)) notFound();
 
   const isDraft = handover.status === "draft";
   // Any staff on shift can pick up a draft; submitting locks it.

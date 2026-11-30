@@ -185,6 +185,10 @@ export const sites = pgTable("sites", {
   id: uuid("id").primaryKey().defaultRandom(),
   name: text("name").notNull(),
   timezone: text("timezone").notNull().default("Europe/London"),
+  /** Salesforce record ID of this service's project: scopes the resident sync. */
+  salesforceProjectId: text("salesforce_project_id").unique(),
+  /** Last successful resident sync from Salesforce. */
+  salesforceSyncedAt: timestamp("salesforce_synced_at", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
@@ -199,6 +203,11 @@ export const staff = pgTable("staff", {
   isAdmin: boolean("is_admin").notNull().default(false),
   passwordHash: text("password_hash").notNull(),
   mustChangePassword: boolean("must_change_password").notNull().default(true),
+  /**
+   * Microsoft Entra object ID (`oid`), saved on first Microsoft sign-in.
+   * Matched on every later sign-in — never the email, which can be reassigned.
+   */
+  entraOid: text("entra_oid").unique(),
   pinHash: text("pin_hash"),
   phone: text("phone"),
   active: boolean("active").notNull().default(true),
@@ -237,6 +246,11 @@ export const residents = pgTable("residents", {
     .default(sql`ARRAY[]::text[]`),
   supportNotes: text("support_notes"),
   admissionDate: date("admission_date"),
+  /**
+   * Salesforce Contact ID once linked. Linked residents' name, room, date of
+   * birth and admission date are owned by Salesforce (read-only here).
+   */
+  salesforceId: text("salesforce_id").unique(),
   archivedAt: timestamp("archived_at", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),

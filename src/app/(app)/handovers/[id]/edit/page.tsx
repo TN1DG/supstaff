@@ -4,6 +4,7 @@ import { and, eq, or } from "drizzle-orm";
 import { getDb } from "@/db";
 import { handovers, residents } from "@/db/schema";
 import { requireCareStaff } from "@/lib/rbac";
+import { canAccessHandover } from "@/lib/agency";
 import { shiftLabel } from "@/lib/handover-payload";
 import { compareByRoom } from "@/lib/residents";
 import { PageHeader } from "@/components/page-header";
@@ -25,7 +26,7 @@ export default async function EditHandoverPage({
       generalNotesBy: { columns: { name: true } },
     },
   });
-  if (!handover) notFound();
+  if (!handover || !canAccessHandover(staff, handover)) notFound();
 
   // Any staff on shift may edit a draft; once submitted it's read-only.
   if (handover.status !== "draft") redirect(`/handovers/${id}`);

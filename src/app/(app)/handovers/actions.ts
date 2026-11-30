@@ -17,6 +17,7 @@ import { writeAudit, requestContext, auditActor } from "@/lib/audit";
 import { enqueueOutbox } from "@/lib/outbox";
 import { pinCheck } from "@/lib/pin";
 import { bySite } from "@/lib/db-scope";
+import { AGENCY_HANDOVER_DENIED, canAccessHandover } from "@/lib/agency";
 import { buildHandoverPayload } from "@/lib/handover-payload";
 
 const shiftValues = ["early", "late", "night"] as const;
@@ -58,6 +59,9 @@ export async function startOrOpenHandover(formData: FormData) {
   const shift = String(formData.get("shift") ?? "");
   if (!z.string().date().safeParse(date).success) return;
   if (!shiftValues.includes(shift as Shift)) return;
+  if (!canAccessHandover(staff, { handoverDate: date, shift: shift as Shift })) {
+    redirect("/handovers");
+  }
 
   const db = getDb();
   const findForShift = () =>
@@ -141,9 +145,10 @@ export async function saveResidentEntry(
 
   const handover = await db.query.handovers.findFirst({
     where: bySite(handovers, handoverId, staff.siteId),
-    columns: { id: true, status: true },
+    columns: { id: true, status: true, handoverDate: true, shift: true },
   });
   if (!handover) return { error: "Handover not found." };
+  if (!canAccessHandover(staff, handover)) return { error: AGENCY_HANDOVER_DENIED };
   if (handover.status !== "draft") {
     return { error: "This handover has been submitted — add a note instead." };
   }
@@ -258,10 +263,17 @@ export async function saveHouseNotes(
 
   const handover = await db.query.handovers.findFirst({
     where: bySite(handovers, handoverId, staff.siteId),
-    columns: { id: true, status: true, generalNotesUpdatedAt: true },
+    columns: {
+      id: true,
+      status: true,
+      generalNotesUpdatedAt: true,
+      handoverDate: true,
+      shift: true,
+    },
     with: { generalNotesBy: { columns: { name: true } } },
   });
   if (!handover) return { error: "Handover not found." };
+  if (!canAccessHandover(staff, handover)) return { error: AGENCY_HANDOVER_DENIED };
   if (handover.status !== "draft") {
     return { error: "This handover has been submitted — add a note instead." };
   }
@@ -323,6 +335,7 @@ export async function submitHandover(
 
   const existing = await loadEditableHandover(handoverId, staff.siteId);
   if (!existing) return { error: "Handover not found." };
+  if (!canAccessHandover(staff, existing)) return { error: AGENCY_HANDOVER_DENIED };
   if (existing.status !== "draft") return { error: "Already submitted." };
 
   const pinError = await pinCheck(staff.id, pin);
@@ -379,6 +392,7 @@ export async function addAddendum(
   const ctx = await requestContext();
   const existing = await loadEditableHandover(handoverId, staff.siteId);
   if (!existing) return { error: "Handover not found." };
+  if (!canAccessHandover(staff, existing)) return { error: AGENCY_HANDOVER_DENIED };
   if (existing.status === "draft") {
     return { error: "Edit the draft directly — addenda are for submitted handovers." };
   }
@@ -414,9 +428,10 @@ export async function acknowledgeHandover(handoverId: string) {
 
   const existing = await db.query.handovers.findFirst({
     where: bySite(handovers, handoverId, staff.siteId),
-    columns: { id: true, status: true },
+    columns: { id: true, status: true, handoverDate: true, shift: true },
   });
   if (!existing || existing.status === "draft") return;
+  if (!canAccessHandover(staff, existing)) return;
 
   const ctx = await requestContext();
 

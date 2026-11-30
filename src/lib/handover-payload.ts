@@ -16,6 +16,8 @@ export type HandoverPayload = {
   generalNotes: string | null;
   site: { id: string; name: string };
   entries: {
+    /** Supstaff resident id (absent in payloads queued before Nov 2026). */
+    residentId?: string;
     resident: string;
     room: string | null;
     narrative: string | null;
@@ -146,6 +148,7 @@ export const buildHandoverPayload = cache(async function buildHandoverPayload(
   const entries = [...row.entries]
     .sort((a, b) => compareByRoom(a.resident, b.resident))
     .map((e) => ({
+      residentId: e.residentId,
       resident: e.resident.preferredName
         ? `${e.resident.preferredName} ${e.resident.lastName}`
         : `${e.resident.firstName} ${e.resident.lastName}`,

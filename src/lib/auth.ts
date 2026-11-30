@@ -1,6 +1,7 @@
-import NextAuth, { type DefaultSession } from "next-auth";
+import NextAuth, { CredentialsSignin, type DefaultSession } from "next-auth";
 import type { JWT } from "next-auth/jwt";
 import Credentials from "next-auth/providers/credentials";
+import MicrosoftEntraID from "next-auth/providers/microsoft-entra-id";
 import { eq } from "drizzle-orm";
 import { z } from "zod";
 import { getDb } from "@/db";
@@ -8,6 +9,41 @@ import { staff } from "@/db/schema";
 import type { StaffRole } from "@/db/schema";
 import { hashSecret, verifySecret } from "@/lib/password";
 import { rateLimitHit, rateLimitClear, rateLimitStatus } from "@/lib/rate-limit";
+import { writeAudit } from "@/lib/audit";
+import { londonClock } from "@/lib/shifts";
+import {
+  chooseStaffForMicrosoft,
+  isStaffUsable,
+  needsRevalidation,
+  passwordSignInAllowed,
+  tenantFromIssuer,
+  type AuthMethod,
+} from "@/lib/sso-policy";
+
+/*
+ * Microsoft sign-in is on only when all three env vars are set AND the issuer
+ * names one tenant (never /common/), so only Riverside's accounts can get in.
+ */
+const ENTRA_TENANT = tenantFromIssuer(process.env.AUTH_MICROSOFT_ENTRA_ID_ISSUER);
+export const MICROSOFT_ENABLED =
+  !!process.env.AUTH_MICROSOFT_ENTRA_ID_ID &&
+  !!process.env.AUTH_MICROSOFT_ENTRA_ID_SECRET &&
+  !!ENTRA_TENANT;
+const ENTRA_PROVIDER_ID = "microsoft-entra-id";
+
+/** Right password, but this role must use Microsoft. Shown on the login form. */
+export class MicrosoftRequiredError extends CredentialsSignin {
+  code = "microsoft_required";
+}
+
+type EntraProfile = {
+  oid?: string;
+  tid?: string;
+  email?: string;
+  preferred_username?: string;
+  name?: string;
+  sub?: string;
+};
 
 // Brute-force + argon2-DoS guard: a few tries per email per window, then a
 // lockout. Checked before we spend CPU on a hash.
@@ -33,6 +69,9 @@ declare module "next-auth" {
       siteId: string;
       isAdmin: boolean;
       mustChangePassword: boolean;
+      authMethod: AuthMethod;
+      /** Unix seconds of the sign-in itself (for PIN step-up). */
+      authAt: number;
     } & DefaultSession["user"];
   }
 }
@@ -46,6 +85,9 @@ declare module "next-auth/jwt" {
     mustChangePassword: boolean;
     loginAt: number;
     lastSeen: number;
+    authMethod: AuthMethod;
+    /** Last time the staff row was re-read (see REVALIDATE_SECONDS). */
+    checkedAt: number;
   }
 }
 
@@ -92,6 +134,13 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         }
 
         await rateLimitClear(limitKey);
+
+        // Checked only after the password is right, so this message never
+        // reveals anything to someone guessing.
+        if (!passwordSignInAllowed(person.role, MICROSOFT_ENABLED)) {
+          throw new MicrosoftRequiredError();
+        }
+
         await db
           .update(staff)
           .set({ lastLoginAt: new Date() })
@@ -108,10 +157,98 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         };
       },
     }),
+    ...(MICROSOFT_ENABLED
+      ? [
+          MicrosoftEntraID({
+            issuer: process.env.AUTH_MICROSOFT_ENTRA_ID_ISSUER,
+            // No User.Read: we don't call Graph. The default profile() fetches
+            // the user's photo into the session cookie; we don't want that.
+            authorization: { params: { scope: "openid profile email" } },
+            profile: (p: EntraProfile) => ({
+              id: p.oid ?? p.sub,
+              name: p.name,
+              email: (p.email ?? p.preferred_username ?? "").toLowerCase(),
+            }),
+          }),
+        ]
+      : []),
   ],
   callbacks: {
-    jwt: async ({ token, user, trigger, session }) => {
+    /**
+     * Microsoft sign-in: decide which staff row this is (oid first, email
+     * once to link), and refuse anything we can't map safely.
+     */
+    signIn: async ({ account, profile }) => {
+      if (account?.provider !== ENTRA_PROVIDER_ID) return true;
+      const p = (profile ?? {}) as EntraProfile;
+      if (!p.oid || p.tid?.toLowerCase() !== ENTRA_TENANT) {
+        return "/login?error=wrong_tenant";
+      }
+      const email = (p.email ?? p.preferred_username ?? "").toLowerCase().trim();
+
+      const db = getDb();
+      const [byOid, byEmail] = await Promise.all([
+        db.query.staff.findFirst({ where: eq(staff.entraOid, p.oid) }),
+        email
+          ? db.query.staff.findFirst({ where: eq(staff.email, email) })
+          : Promise.resolve(undefined),
+      ]);
+
+      const decision = chooseStaffForMicrosoft({ oid: p.oid, byOid, byEmail });
+      if (decision.action === "deny") return `/login?error=${decision.reason}`;
+
+      const person = decision.person;
+      if (!isStaffUsable(person, londonClock(new Date()).date)) {
+        return "/login?error=inactive";
+      }
+
+      await db.transaction(async (tx) => {
+        await tx
+          .update(staff)
+          .set({
+            lastLoginAt: new Date(),
+            ...(decision.action === "link"
+              ? { entraOid: p.oid, mustChangePassword: false, updatedAt: new Date() }
+              : {}),
+          })
+          .where(eq(staff.id, person.id));
+        if (decision.action === "link") {
+          await writeAudit(tx, {
+            siteId: person.siteId,
+            actorStaffId: person.id,
+            actorName: person.name,
+            action: "staff.microsoft_linked",
+            entityType: "staff",
+            entityId: person.id,
+            after: { email },
+          });
+        }
+      });
+      return true;
+    },
+    jwt: async ({ token, user, account, profile, trigger, session }) => {
       const now = Math.floor(Date.now() / 1000);
+
+      // Microsoft: signIn() has already linked the row, so find it by oid.
+      if (user && account?.provider === ENTRA_PROVIDER_ID) {
+        const oid = (profile as EntraProfile | undefined)?.oid;
+        const person = oid
+          ? await getDb().query.staff.findFirst({ where: eq(staff.entraOid, oid) })
+          : undefined;
+        if (!person) return null as unknown as JWT;
+        token.staffId = person.id;
+        token.name = person.name;
+        token.email = person.email;
+        token.role = person.role;
+        token.siteId = person.siteId;
+        token.isAdmin = person.isAdmin;
+        token.mustChangePassword = false; // no Supstaff password to change
+        token.authMethod = "microsoft";
+        token.loginAt = now;
+        token.lastSeen = now;
+        token.checkedAt = now;
+        return token;
+      }
 
       if (user) {
         const u = user as unknown as {
@@ -126,8 +263,10 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         token.siteId = u.siteId;
         token.isAdmin = u.isAdmin;
         token.mustChangePassword = u.mustChangePassword;
+        token.authMethod = "password";
         token.loginAt = now;
         token.lastSeen = now;
+        token.checkedAt = now;
         return token;
       }
 
@@ -149,6 +288,33 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         return null as unknown as JWT;
       }
       token.lastSeen = now;
+
+      // A session is a signed cookie we can't recall, so re-read the staff row
+      // every few minutes: deactivation, an ended agency engagement or a role
+      // change then takes effect within REVALIDATE_SECONDS.
+      if (needsRevalidation(token.checkedAt, now)) {
+        try {
+          const person = await getDb().query.staff.findFirst({
+            where: eq(staff.id, token.staffId),
+          });
+          if (!person || !isStaffUsable(person, londonClock(new Date()).date)) {
+            return null as unknown as JWT;
+          }
+          const method = token.authMethod ?? "password";
+          if (method === "password" && !passwordSignInAllowed(person.role, MICROSOFT_ENABLED)) {
+            return null as unknown as JWT; // e.g. agency worker made permanent
+          }
+          token.role = person.role;
+          token.siteId = person.siteId;
+          token.isAdmin = person.isAdmin;
+          token.name = person.name;
+          if (method === "password") token.mustChangePassword = person.mustChangePassword;
+          token.checkedAt = now;
+        } catch {
+          // Database blip: keep the last known state and retry next request,
+          // rather than logging out a whole night shift.
+        }
+      }
       return token;
     },
     session: ({ session, token }) => {
@@ -158,6 +324,8 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         session.user.siteId = token.siteId;
         session.user.isAdmin = token.isAdmin;
         session.user.mustChangePassword = token.mustChangePassword;
+        session.user.authMethod = token.authMethod ?? "password";
+        session.user.authAt = token.loginAt;
       }
       return session;
     },

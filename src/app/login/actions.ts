@@ -1,6 +1,6 @@
 "use server";
 
-import { AuthError } from "next-auth";
+import { AuthError, CredentialsSignin } from "next-auth";
 import { z } from "zod";
 import { signIn } from "@/lib/auth";
 import { firstIssue } from "@/lib/forms";
@@ -34,9 +34,22 @@ export async function loginAction(
     });
     return {};
   } catch (error) {
+    if (
+      error instanceof CredentialsSignin &&
+      error.code === "microsoft_required"
+    ) {
+      return {
+        error:
+          "Permanent staff sign in with Microsoft — use the button above. Passwords are for agency staff.",
+      };
+    }
     if (error instanceof AuthError) {
       return { error: "Those details don't match an active account." };
     }
     throw error;
   }
+}
+
+export async function microsoftSignIn() {
+  await signIn("microsoft-entra-id", { redirectTo: "/" });
 }

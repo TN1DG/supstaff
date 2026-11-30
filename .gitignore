@@ -42,3 +42,6 @@ next-env.d.ts
 
 # neon cli
 .neon
+
+# The setup template has no secrets — keep it in the repo.
+!.env.example

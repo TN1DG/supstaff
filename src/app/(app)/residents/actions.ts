@@ -116,7 +116,7 @@ export async function updateResident(
     return { fieldErrors: fieldErrors(parsed.error) };
   }
 
-  const values = normalise(parsed.data);
+  const submitted = normalise(parsed.data);
   const db = getDb();
   const ctx = await requestContext();
 
@@ -124,6 +124,20 @@ export async function updateResident(
     where: bySite(residents, id, staff.siteId),
   });
   if (!existing) return { error: "Resident not found." };
+
+  // Salesforce owns these once linked: keep its values whatever was submitted,
+  // or the next sync would silently overwrite the edit.
+  const values = existing.salesforceId
+    ? {
+        ...submitted,
+        firstName: existing.firstName,
+        lastName: existing.lastName,
+        preferredName: existing.preferredName,
+        room: existing.room,
+        dateOfBirth: existing.dateOfBirth,
+        admissionDate: existing.admissionDate,
+      }
+    : submitted;
 
   try {
     await db.transaction(async (tx) => {
