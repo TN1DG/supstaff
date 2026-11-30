@@ -24,15 +24,48 @@ What changed, why, and how each phase got there. Setup lives in
 | 3 | Full eMAR | built | [↓](#phase-3--emar) |
 | 4 | Building reports + housing officer | built | [↓](#phase-4--building-reports--housing-officer) |
 | 4b | Welfare checks | built | [↓](#phase-4b--welfare-checks) |
-| — | Waking night checklist | **built — current** | [↓](#waking-night-checklist) |
-| 5 | Salesforce / Saw-it delivery + manager insights | next | — |
+| — | Waking night checklist | built | [↓](#waking-night-checklist) |
+| 5 | Portability, Microsoft sign-in, Salesforce delivery (Saw-it + insights still to come) | **built — current** | [↓](#phase-5--portability-microsoft-sign-in-salesforce) |
 | — | Maintenance & hardening | ongoing | [↓](#maintenance--hardening) |
 
 ---
 
+## Phase 5 — Portability, Microsoft sign-in, Salesforce
+
+**Started 2026-11-27 · current** · branch `supstaff-portability-sso-salesforce` ·
+assurance pack (DPIA draft, data flows, access model, Cyber Essentials readiness)
+kept outside the repo
+
+### What changed
+
+- **Portable:** standard `pg` driver ([`src/db/index.ts`](../src/db/index.ts)) instead of the Neon serverless driver; self-hosted fonts; standalone build; [`Dockerfile`](../Dockerfile) with `migrate` / `seed` / `sf-link` / `cron` entry points ([`ops/`](../ops)); `/api/health`; Vercel pinned to London (`lhr1`).
+- **Microsoft sign-in:** Entra ID for managers, support officers and housing officers once configured; passwords only for agency (bank) staff. Linked by Entra object ID ([`src/lib/sso-policy.ts`](../src/lib/sso-policy.ts), migration `0009`). Sessions re-check the staff row every 5 min; PIN step-up for Microsoft users.
+- **Agency view:** handovers for the current + previous shift only ([`src/lib/agency.ts`](../src/lib/agency.ts), [`src/lib/shifts.ts`](../src/lib/shifts.ts)); no medication (pages, actions, MAR PDF now `support_officer`+); residents limited to display name, room, risk flags, support notes.
+- **Salesforce:** residents pulled per project every 15 min; one Daily Log per resident card upserted on an external ID through the outbox ([`src/lib/salesforce/`](../src/lib/salesforce), migration `0010`). Non-Salesforce targets keep the park-after-`OUTBOX_MAX_ATTEMPTS` behaviour.
+- **Tests:** local behaviour suite in `tests/` (tracked in [`TESTING.md`](TESTING.md)) runs alongside the `src/` unit tests as a second Vitest project on UK time.
+
+### Why
+
+Riverside is cloud-first (M365, Salesforce, Azure/Oracle): Supstaff has to run in their tenancy, sign staff in with their Microsoft accounts, and stop double entry into Salesforce.
+
+### How it progressed
+
+- 2026-11-30: built on a stale local copy, then rebased onto main (building reports, housing officer, welfare checks, waking night, outbox retry limit). Migrations renumbered to `0009`/`0010`; tests for the retired 5-round night-check model and the removed `isScheduledToday` retired.
+
+### Follow-ups
+
+- [ ] Real Entra tenant test (SSO-M-05/07) and Riverside Salesforce sandbox with real field API names (SF-E-08).
+- [ ] Docker image on the real `node:22-bookworm-slim` base and in Azure (OPS-D-10).
+- [ ] Retention schedule + automatic deletion; medication bugs BUG-01/03/04 before eMAR goes live.
+
+---
+
+<details>
+<summary><strong>Waking night checklist</strong> · built</summary>
+
 ## Waking night checklist
 
-**Started 2026-10-08 · current** · branch `feat/waking-night-checklist` ·
+**Started 2026-10-08** · branch `feat/waking-night-checklist` ·
 plan `~/.claude/plans/elegant-wiggling-comet.md` · manual walk-through
 [`waking-night-test-plan.md`](waking-night-test-plan.md)
 
@@ -138,6 +171,8 @@ escalation follow-ups (C), quick reference (D).
       recorded after 00:00 UTC land on the next date.
 - [ ] Phase 5: email + Salesforce delivery, then "uploaded to In-Form" can auto-tick.
 - [ ] Optional seed script for a demo night.
+
+</details>
 
 ---
 

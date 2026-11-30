@@ -12,7 +12,6 @@ import {
   displayDoseStatus,
   isMedicationRound,
   isRoundWindowClosed,
-  isScheduledToday,
   medicationRoundScheduledAt,
   roundLabel,
 } from "@/lib/medication";
@@ -112,17 +111,6 @@ describe("MED-ROUND · isScheduledToday", () => {
     expect(dayCode(new Date("2026-11-29T10:00:00"))).toBe("sun");
   });
 
-  it("MED-ROUND-08 true only when both the round and today's day match", () => {
-    const everyDay = { roundSlot: "morning", daysOfWeek: ["mon", "tue", "wed", "thu", "fri", "sat", "sun"] };
-    expect(isScheduledToday(everyDay, "morning", wednesday)).toBe(true);
-    expect(isScheduledToday(everyDay, "bedtime", wednesday)).toBe(false);
-  });
-
-  it("MED-ROUND-09 a weekly medication only shows on its days", () => {
-    const mondaysOnly = { roundSlot: "morning", daysOfWeek: ["mon"] };
-    expect(isScheduledToday(mondaysOnly, "morning", wednesday)).toBe(false);
-    expect(isScheduledToday(mondaysOnly, "morning", new Date("2026-11-23T10:00:00"))).toBe(true);
-  });
 });
 
 describe("MED-PRN · checkPrnSafety", () => {

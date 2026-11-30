@@ -77,7 +77,7 @@ Severity: **High** = could affect resident safety or legal records · **Medium**
 | ID | Severity | Area | What's wrong | Evidence | Suggested fix | Status |
 |---|---|---|---|---|---|---|
 | BUG-01 | **High** | Medication / all time logic | Round times and "today" use the **server's** clock. Vercel runs in UTC, so during British Summer Time the 08:00 round is really 09:00 in the house. Doses recorded 00:00–01:00 BST also land on the previous day's MAR. Night checks, handover PDF/text timestamps and `currentNightOf` share the same cause. | `MED-TZ-01` ⚠️ | Do date maths in `Europe/London` explicitly (e.g. `Intl`/`date-fns-tz`), rather than relying on the server clock (Vercel reserves the `TZ` variable, so this has to be fixed in code). Re-test in BST. | Open |
-| BUG-02 | **High** | Night checks / cron | The daily "missed" sweep runs at **08:00** (`vercel.json`), but the 07:00 round is open until **09:00**. The cron stores `missed` while the round is still valid. Anyone checking in at 08:00–09:00 is redirected to a "missed" round they can't complete. In BST it's 09:00 UK, right on the boundary. | `NC-CRON-01` ⚠️ + code read of `api/cron/night-checks/route.ts` and `checkInRound` | Run the cron at ≥ 10:00 UTC, **or** skip slots where `displayRoundStatus(...) !== "missed"`. | Open |
+| BUG-02 | **High** | Night checks / cron | The daily "missed" sweep runs at **08:00** (`vercel.json`), but the 07:00 round is open until **09:00**. The cron stores `missed` while the round is still valid. Anyone checking in at 08:00–09:00 is redirected to a "missed" round they can't complete. In BST it's 09:00 UK, right on the boundary. | `NC-CRON-01` ⚠️ + code read of `api/cron/night-checks/route.ts` and `checkInRound` | Run the cron at ≥ 10:00 UTC, **or** skip slots where `displayRoundStatus(...) !== "missed"`. | Fixed on main (sweep runs at 10:00) |
 | BUG-03 | **High** | Medication / PRN safety | The PRN minimum-interval check rounds minutes (`Math.round`), so with a 60-minute interval a dose at 59m 30s+ gets **no warning**. | `MED-PRN-10` ⚠️ | Use `Math.floor`, or compare milliseconds: `now - last < interval * 60000`. | Open |
 | BUG-04 | **High** | Medication form | A PRN medication can be saved with **no** max dose **and** no minimum interval, so the safety check can never warn for it. | `MED-FORM-19` ⚠️ | Add a `superRefine`: if `isPrn`, require at least one limit (or confirm with the manager that "no limit" is allowed and make it a deliberate tick-box). | Open (needs decision) |
 | BUG-05 | Medium | Medication form | The end date can be **before** the start date. | `MED-FORM-22` ⚠️ | `superRefine`: `endDate >= startDate` when both are set. | Open |
@@ -141,8 +141,8 @@ The `parseMedicationForm` function turns the raw form into typed data and valida
 | MED-ROUND-05 | Window closes when the next round starts | ✅ |
 | MED-ROUND-06 | Bedtime window closes at 00:00 | ✅ |
 | MED-ROUND-07 | `dayCode` → sun…sat | ✅ |
-| MED-ROUND-08 | Scheduled only when round **and** day match | ✅ |
-| MED-ROUND-09 | Weekly (Monday-only) medication | ✅ |
+| MED-ROUND-08 | Scheduled only when round **and** day match | ➖ Retired 30 Nov 2026: `isScheduledToday` removed from main as dead code |
+| MED-ROUND-09 | Weekly (Monday-only) medication | ➖ Retired 30 Nov 2026: `isScheduledToday` removed from main as dead code |
 | MED-STATUS-01 | Before round → Not due | ✅ |
 | MED-STATUS-02 | During window → Due now | ✅ |
 | MED-STATUS-03 | After window, nothing recorded → Missed | ✅ |
@@ -271,17 +271,18 @@ Concurrent-edit conflict detection, one-handover-per-shift race, submit with PIN
 |---|---|---|
 | NC-DATE-01 | `isoDate` uses the local date, not UTC | ✅ |
 | NC-DATE-02 | Zero-padding | ✅ |
-| NC-DATE-03 | 23:30 → tonight | ✅ |
-| NC-DATE-04 | 03:00 → previous evening's night | ✅ |
-| NC-DATE-05 | Noon switch-over | ✅ |
-| NC-DATE-06 | Month/year boundaries | ✅ |
-| NC-ROUND-01 | Slots 23:00, 01:00, 03:00, 05:00, 07:00 | ✅ |
-| NC-ROUND-02 | `isRoundTime` | ✅ |
-| NC-ROUND-03 | 01:00–07:00 roll to the next day | ✅ |
-| NC-ROUND-04 | Roll-over across the end of a month | ✅ |
-| NC-STATUS-01…05 | Not due → Due → Missed; stored status wins; 07:00 due until 09:00 | ✅ |
-| NC-STATUS-06/07 | Every status has a label/colour; in-progress ≠ due | ✅ |
-| NC-CRON-01 | The cron's "missed" sweep happens after the last window closes | ⚠️ BUG-02 |
+| NC-DATE-03 | 23:30 → tonight | ➖ Retired 30 Nov 2026: fixed 5-round model replaced by the waking night checklist (tested in `src/lib/waking-night/__tests__`) |
+| NC-DATE-04 | 03:00 → previous evening's night | ➖ Retired 30 Nov 2026: fixed 5-round model replaced by the waking night checklist (tested in `src/lib/waking-night/__tests__`) |
+| NC-DATE-05 | Noon switch-over | ➖ Retired 30 Nov 2026: fixed 5-round model replaced by the waking night checklist (tested in `src/lib/waking-night/__tests__`) |
+| NC-DATE-06 | Month/year boundaries | ➖ Retired 30 Nov 2026: fixed 5-round model replaced by the waking night checklist (tested in `src/lib/waking-night/__tests__`) |
+| NC-ROUND-01 | Slots 23:00, 01:00, 03:00, 05:00, 07:00 | ➖ Retired 30 Nov 2026: fixed 5-round model replaced by the waking night checklist (tested in `src/lib/waking-night/__tests__`) |
+| NC-ROUND-02 | `isRoundTime` | ➖ Retired 30 Nov 2026: fixed 5-round model replaced by the waking night checklist (tested in `src/lib/waking-night/__tests__`) |
+| NC-ROUND-03 | 01:00–07:00 roll to the next day | ➖ Retired 30 Nov 2026: fixed 5-round model replaced by the waking night checklist (tested in `src/lib/waking-night/__tests__`) |
+| NC-ROUND-04 | Roll-over across the end of a month | ➖ Retired 30 Nov 2026: fixed 5-round model replaced by the waking night checklist (tested in `src/lib/waking-night/__tests__`) |
+| NC-STATUS-01…05 | Not due → Due → Missed; stored status wins; 07:00 due until 09:00 | ➖ Retired 30 Nov 2026: fixed 5-round model replaced by the waking night checklist (tested in `src/lib/waking-night/__tests__`) |
+| NC-STATUS-06 | Every round status has a label/colour | ➖ Retired 30 Nov 2026: round statuses replaced by the waking night checklist |
+| NC-STATUS-07 | Checklist item statuses ok / attention / na have labels | ✅ |
+| NC-CRON-01 | The cron's "missed" sweep happens after the last window closes | ➖ Retired 30 Nov 2026: BUG-02 fixed on main (sweep moved to 10:00) |
 | NC-ROOM-01…03 | 15 rooms / 3 floors; 0, 16, -1, 2.5, NaN rejected | ✅ |
 
 ### 3b. Manual
