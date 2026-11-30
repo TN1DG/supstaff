@@ -1,5 +1,8 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
+  "regions": [
+    "lhr1"
+  ],
   "crons": [
     {
       "path": "/api/cron/outbox",
@@ -8,6 +11,10 @@
     {
       "path": "/api/cron/night-checks",
       "schedule": "0 10 * * *"
+    },
+    {
+      "path": "/api/cron/salesforce-sync",
+      "schedule": "30 2 * * *"
     }
   ]
 }

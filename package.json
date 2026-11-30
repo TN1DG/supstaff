@@ -6,7 +6,7 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "build:ops": "esbuild ops/migrate.ts ops/cron-runner.ts scripts/seed.ts --bundle --platform=node --target=node22 --format=cjs --outdir=build/ops --entry-names=[name] --out-extension:.js=.cjs --external:pg-native --external:@node-rs/argon2 --log-level=warning",
+    "build:ops": "esbuild ops/migrate.ts ops/cron-runner.ts scripts/seed.ts scripts/sf-link-site.ts --bundle --platform=node --target=node22 --format=cjs --outdir=build/ops --entry-names=[name] --out-extension:.js=.cjs --external:pg-native --external:@node-rs/argon2 --log-level=warning",
     "lint": "eslint",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
@@ -23,7 +23,8 @@
     "seed:medication-scenarios": "dotenv -e .env.local -- tsx scripts/seed-medication-scenarios.ts",
     "seed:maintenance": "dotenv -e .env.local -- tsx scripts/seed-maintenance.ts",
     "seed:welfare": "dotenv -e .env.local -- tsx scripts/seed-welfare.ts",
-    "reset:pins": "dotenv -e .env.local -- tsx scripts/reset-pins.ts"
+    "reset:pins": "dotenv -e .env.local -- tsx scripts/reset-pins.ts",
+    "sf:link-site": "dotenv -e .env.local -- tsx scripts/sf-link-site.ts"
   },
   "dependencies": {
     "@node-rs/argon2": "^2.2.0",

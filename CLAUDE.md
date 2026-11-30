@@ -20,6 +20,9 @@ for the full build plan.
   `useActionState`.
 - **External systems** (Salesforce, Saw-it, email): never call inline. Enqueue
   with `enqueueOutbox(tx, …)` in the same transaction; a cron drains it.
+- **Salesforce**: field API names only in `src/lib/salesforce/config.ts`.
+  Every write to Salesforce must be an upsert on an external ID (retries are
+  normal). Fields in `SF_OWNED_FIELDS` are read-only for linked residents.
 - **DB**: `getDb()` from `@/db` (lazy singleton — never wrap in a Proxy).
   `casing: "snake_case"` so schema uses camelCase, DB uses snake_case.
 - **UI**: shadcn/ui (radix base) in `src/components/ui`. Theme tokens in

@@ -41,6 +41,13 @@ describe("jobsFromVercelConfig", () => {
     );
   });
 
+  it("loads the container schedules, including the Salesforce sync", () => {
+    const config = JSON.parse(readFileSync("ops/cron.container.json", "utf8"));
+    expect(jobsFromVercelConfig(config).map((j) => j.path)).toEqual(
+      expect.arrayContaining(["/api/cron/outbox", "/api/cron/salesforce-sync", "/api/cron/night-checks"]),
+    );
+  });
+
   it("returns no jobs when there is no crons array", () => {
     expect(jobsFromVercelConfig({})).toEqual([]);
   });

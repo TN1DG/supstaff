@@ -1,7 +1,8 @@
 /**
  * Container replacement for Vercel Cron.
  *
- * Reads the `crons` from vercel.json (single source of truth) and calls each
+ * Reads the `crons` from CRON_CONFIG (in the image: ops/cron.container.json;
+ * default ./vercel.json) and calls each
  * `/api/cron/*` route on schedule with `Authorization: Bearer $CRON_SECRET` —
  * exactly what Vercel does. Bundled as `cron.cjs` in the Docker image:
  *

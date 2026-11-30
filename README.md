@@ -21,7 +21,7 @@ see [Running in Docker](#running-in-docker--a-customers-cloud).
 | 4 | Building reports + housing officer dashboard | **built** |
 | 4b | Welfare checks — per-resident plans, configurable escalation rules | **built** |
 | — | Waking night checklist: welfare rounds, end-of-shift checklist, escalations | **built** |
-| 5 | Salesforce / Saw-it API integration + manager insights | planned |
+| 5 | Salesforce integration (residents in, Daily Logs out) | **built** (awaiting field names + sandbox) · Saw-it + insights planned |
 
 Change history: [`docs/PROGRESS.md`](docs/PROGRESS.md)
 
@@ -80,7 +80,23 @@ Change history: [`docs/PROGRESS.md`](docs/PROGRESS.md)
 | `npm run seed` | Seed site + manager (`-- --demo` for demo data) |
 | `npm run seed:maintenance` | Seed a housing officer + demo building reports |
 | `npm run seed:welfare` | Publish default welfare rules, plans + demo welfare activity |
-| `npm run build:ops` | Bundle `migrate` / `seed` / `cron` entrypoints for the Docker image |
+| `npm run build:ops` | Bundle `migrate` / `seed` / `sf-link` / `cron` entrypoints for the Docker image |
+| `npm run sf:link-site -- <projectId>` | Link the site to its Salesforce project |
+
+## Salesforce integration
+
+Off until the `SALESFORCE_*` variables are set (see `.env.example`).
+
+| Direction | What | How |
+| --- | --- | --- |
+| Salesforce → Supstaff | Residents of the site's **project** (Contacts) | Full snapshot pulled per project every 15 min (daily on Vercel Hobby), diffed and applied in one transaction. Matched by Salesforce ID; a hand-entered resident is linked only on an exact, unique name + date-of-birth match. Missing from Salesforce → discharged (archived, never deleted). An empty or mostly-empty snapshot discharges nobody. |
+| Supstaff → Salesforce | One **Daily Log** (`In_Form_Action__c`, Daily Log record type) per resident card with content, on handover submit | Transactional outbox, claimed with `FOR UPDATE SKIP LOCKED`, delivered as an **upsert on an external ID** (`<handoverId>:<residentId>`), so retries after a timeout never duplicate. Waits (and retries) until every resident on it is linked. |
+
+- Link a site to its project: `npm run sf:link-site -- <projectId>` (or `node sf-link.cjs <projectId>` in the image).
+- Once linked, name, preferred name, room, date of birth and admission date are **owned by Salesforce** and read-only in Supstaff. Risk flags, support notes, key worker and leave status stay in Supstaff.
+- Only the mapped fields are fetched (data minimisation). Give the integration user read access to just those Contact fields for the relevant projects, and create/edit on `In_Form_Action__c`.
+- **Riverside's admin needs to add** one field: `In_Form_Action__c.Supstaff_Id__c`, Text(80), *External ID* + *Unique*.
+- Field names are placeholders until confirmed — see `src/lib/salesforce/config.ts`.
 
 ## Running in Docker / a customer's cloud
 

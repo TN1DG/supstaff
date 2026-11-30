@@ -185,6 +185,10 @@ export const sites = pgTable("sites", {
   id: uuid("id").primaryKey().defaultRandom(),
   name: text("name").notNull(),
   timezone: text("timezone").notNull().default("Europe/London"),
+  /** Salesforce record ID of this service's project: scopes the resident sync. */
+  salesforceProjectId: text("salesforce_project_id").unique(),
+  /** Last successful resident sync from Salesforce. */
+  salesforceSyncedAt: timestamp("salesforce_synced_at", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
@@ -242,6 +246,11 @@ export const residents = pgTable("residents", {
     .default(sql`ARRAY[]::text[]`),
   supportNotes: text("support_notes"),
   admissionDate: date("admission_date"),
+  /**
+   * Salesforce Contact ID once linked. Linked residents' name, room, date of
+   * birth and admission date are owned by Salesforce (read-only here).
+   */
+  salesforceId: text("salesforce_id").unique(),
   archivedAt: timestamp("archived_at", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),

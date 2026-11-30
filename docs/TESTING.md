@@ -48,8 +48,9 @@ _Last updated: 25 Nov 2026_
 | [Auth, roles & security](#4-auth-roles--security) | 44 | 0 | 9 | 0 | 26 |
 | [Residents & staff](#5-residents--staff) | 4 | 0 | 0 | 0 | 17 |
 | [UI, colour-coding & audit](#6-ui-colour-coding--audit-log) | 13 | 0 | 0 | 0 | 10 |
-| [Cron, outbox & deployment](#7-cron-outbox--deployment) | 6 (+ some in Security) | (in Night checks) | 9 | 0 | 10 |
-| **Total** | **159** | **8** | **18** | **0** | **137 + handover plan** |
+| [Cron, outbox & deployment](#7-cron-outbox--deployment) | 7 (+ some in Security) | (in Night checks) | 9 | 0 | 10 |
+| [Salesforce integration](#8-salesforce-integration) | 25 | 0 | 7 | 0 | 1 |
+| **Total** | **185** | **8** | **25** | **0** | **138 + handover plan** |
 
 **Automated run:** 139 / 139 green = 131 behaving correctly + 8 known gaps confirmed.
 
@@ -61,6 +62,7 @@ Add a row every time you test something, manual or automated.
 
 | Date | Who | What was run | Result | Notes |
 |---|---|---|---|---|
+| 30 Nov 2026 (late) | Claude (for TN1DG) | Full suite after Salesforce integration + 8b against a mock org | 193 / 193 green (185 ✅, 8 ⚠️); 8b ✅ except sandbox row | Found + fixed: seed/legacy outbox payloads crashed delivery; now rebuilt from the database. |
 | 30 Nov 2026 (eve) | Claude (for TN1DG) | Full suite after Microsoft sign-in + agency view, plus manual 4c in a container | 167 / 167 green (159 ✅, 8 ⚠️); 4c ✅ except needs-tenant rows | Found + fixed: "outstanding tasks" panel showed agency staff an older handover. |
 | 30 Nov 2026 | Claude (for TN1DG) | Full suite after portability work (pg driver, Docker) + container checks 7b | 145 / 145 green (137 ✅, 8 ⚠️); 7b ✅ except OPS-D-10 | Docker tested on a stand-in Node 22 base image (registries blocked in sandbox). Migrations + all seed scripts also run against a real Postgres 16. |
 | 25 Nov 2026 | Claude (for TN1DG) | Full automated suite (`npm test`), first run | 139 / 139 green (131 ✅, 8 ⚠️) | Checked under host timezones UTC, New York and Tokyo as well as UK: same result. |
@@ -494,6 +496,34 @@ Concurrent-edit conflict detection, one-handover-per-shift race, submit with PIN
 | OPS-D-10 | Same checks on the real `node:22-bookworm-slim` base and on Azure | | ⬜ |
 
 ---
+
+## 8. Salesforce integration
+
+### 8a. Automated (`tests/salesforce/resident-sync.test.ts`, `tests/salesforce/delivery.test.ts`)
+
+| ID | What it checks | Status |
+|---|---|---|
+| SF-01…05 | New admission created · room move updates only that field · no-op when unchanged · missing from snapshot → archived · readmitted → reactivated | ✅ |
+| SF-06 | Contact with no first name skipped and reported | ✅ |
+| SF-07 | Same-name residents told apart by Salesforce ID | ✅ |
+| SF-08…10 | Hand-entered resident linked only on exact unique name+DOB match (case-insensitive); ambiguous → new + reported; no DOB → never linked by name | ✅ |
+| SF-11…12 | Guard: empty snapshot / most residents vanishing → nobody discharged | ✅ |
+| SF-M-01…04 | Contact field mapping · SOQL fetches only mapped fields for one project · SOQL injection via project ID refused · per-deployment mapping override validated | ✅ |
+| DL-01…04 | One Daily Log per card with content · stable external ID · mapped fields + Contact link · unlinked residents reported, not sent | ✅ |
+| SFC-01…05 | JWT bearer assertion RS256-signed · query follows pages · expired session re-auths once · **timeout after write → retry → exactly one record** · 400 not retryable, 5xx retryable | ✅ |
+
+### 8b. End to end against a mock Salesforce org (manual, run 30 Nov 2026 by Claude)
+
+| ID | Steps | Expected | Status |
+|---|---|---|---|
+| SF-E-01 | First sync | 4 hand-entered residents linked (incl. room move), 1 created, 1 skipped, other project's Contact never fetched | ✅ |
+| SF-E-02 | Second sync | No changes | ✅ |
+| SF-E-03 | Resident removed in Salesforce, sync | Discharged + archived, not deleted; audited `resident.sf_discharge` | ✅ |
+| SF-E-04 | Delivery with first reply dropped | Row stays pending (network error); record already in Salesforce | ✅ |
+| SF-E-05 | Delivery with unlinked residents | Linked ones sent; row waits "Waiting for N resident(s) to be linked" | ✅ |
+| SF-E-06 | Run inside 5-min backoff | Nothing retried | ✅ |
+| SF-E-07 | Retry after backoff (incl. legacy, seed-placeholder and duplicate-queued rows) | All sent; 11 records for 11 cards, **0 duplicates** | ✅ (found + fixed: placeholder payloads crashed delivery) |
+| SF-E-08 | Real sandbox: integration user, connected app, real field names | | ⬜ needs Riverside sandbox |
 
 ## Next steps for test coverage
 

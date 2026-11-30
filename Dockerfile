@@ -3,10 +3,11 @@
 #   docker build -t supstaff .
 #   docker run --rm -e DATABASE_URL=... supstaff node migrate.cjs   # every deploy
 #   docker run --rm -e DATABASE_URL=... supstaff node seed.cjs      # first deploy only
+#   docker run --rm -e DATABASE_URL=... supstaff node sf-link.cjs <projectId>  # link to Salesforce
 #   docker run -p 3000:3000 --env-file .env.production supstaff      # the web app
 #   docker run --env-file .env.production -e APP_URL=http://web:3000 supstaff node cron.cjs
 #
-# One image, four roles (web / migrate / seed / cron). Debian slim rather than Alpine
+# One image, several roles (web / migrate / seed / sf-link / cron). Debian slim rather than Alpine
 # because @node-rs/argon2 ships a glibc build in the lockfile.
 
 ARG NODE_IMAGE=node:22-bookworm-slim
@@ -33,6 +34,7 @@ WORKDIR /app
 # docs/TESTING.md is still needed for Vercel.
 ENV NODE_ENV=production \
     TZ=Europe/London \
+    CRON_CONFIG=./cron.json \
     NEXT_TELEMETRY_DISABLED=1 \
     PORT=3000 \
     HOSTNAME=0.0.0.0
@@ -46,7 +48,9 @@ COPY --from=build --chown=node:node /app/build/ops/migrate.cjs ./migrate.cjs
 COPY --from=build --chown=node:node /app/build/ops/cron-runner.cjs ./cron.cjs
 COPY --from=build --chown=node:node /app/build/ops/seed.cjs ./seed.cjs
 COPY --from=build --chown=node:node /app/drizzle ./drizzle
-COPY --from=build --chown=node:node /app/vercel.json ./vercel.json
+COPY --from=build --chown=node:node /app/build/ops/sf-link-site.cjs ./sf-link.cjs
+# Container schedules: tighter than Vercel Hobby allows (outbox 5 min, Salesforce 15 min).
+COPY --from=build --chown=node:node /app/ops/cron.container.json ./cron.json
 
 # Never run as root.
 USER node

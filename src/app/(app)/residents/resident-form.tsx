@@ -36,6 +36,7 @@ export type ResidentFormResident = Pick<
   | "keyWorkerId"
   | "riskFlags"
   | "supportNotes"
+  | "salesforceId"
 >;
 
 export function ResidentForm({
@@ -52,6 +53,8 @@ export function ResidentForm({
     FormData
   >(action, {});
   const err = (f: string) => state.fieldErrors?.[f];
+  // Linked to Salesforce: these fields are owned there and synced in.
+  const sf = Boolean(resident?.salesforceId);
 
   return (
     <form action={formAction} className="space-y-6">
@@ -61,27 +64,38 @@ export function ResidentForm({
         </Alert>
       ) : null}
 
+      {sf ? (
+        <Alert>
+          <AlertDescription>
+            Name, room, date of birth and admission date come from Salesforce and
+            update automatically. Change them in Salesforce.
+          </AlertDescription>
+        </Alert>
+      ) : null}
+
       <div className="grid gap-4 sm:grid-cols-2">
         <Field label="First name" error={err("firstName")}>
-          <Input name="firstName" defaultValue={resident?.firstName} required />
+          <Input name="firstName" defaultValue={resident?.firstName} required readOnly={sf} />
         </Field>
         <Field label="Last name" error={err("lastName")}>
-          <Input name="lastName" defaultValue={resident?.lastName} required />
+          <Input name="lastName" defaultValue={resident?.lastName} required readOnly={sf} />
         </Field>
         <Field label="Preferred name" error={err("preferredName")} optional>
           <Input
             name="preferredName"
             defaultValue={resident?.preferredName ?? ""}
+            readOnly={sf}
           />
         </Field>
         <Field label="Room" error={err("room")} optional>
-          <Input name="room" defaultValue={resident?.room ?? ""} />
+          <Input name="room" defaultValue={resident?.room ?? ""} readOnly={sf} />
         </Field>
         <Field label="Date of birth" error={err("dateOfBirth")} optional>
           <Input
             type="date"
             name="dateOfBirth"
             defaultValue={resident?.dateOfBirth ?? ""}
+            readOnly={sf}
           />
         </Field>
         <Field label="Admission date" error={err("admissionDate")} optional>
@@ -89,6 +103,7 @@ export function ResidentForm({
             type="date"
             name="admissionDate"
             defaultValue={resident?.admissionDate ?? ""}
+            readOnly={sf}
           />
         </Field>
         <Field label="Key worker" error={err("keyWorkerId")} optional>
