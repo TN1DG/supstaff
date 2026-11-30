@@ -43,10 +43,19 @@ export default async function AccountPage() {
 
       <Card>
         <CardHeader>
-          <CardTitle className="text-base">Password</CardTitle>
+          <CardTitle className="text-base">
+            {me.authMethod === "microsoft" ? "Sign-in" : "Password"}
+          </CardTitle>
         </CardHeader>
         <CardContent>
-          <ChangePasswordForm />
+          {me.authMethod === "microsoft" ? (
+            <p className="text-sm text-muted-foreground">
+              You sign in with your Microsoft work account. Change your password
+              through Microsoft, not here.
+            </p>
+          ) : (
+            <ChangePasswordForm />
+          )}
         </CardContent>
       </Card>
     </div>

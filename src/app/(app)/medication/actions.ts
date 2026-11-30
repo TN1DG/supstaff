@@ -13,7 +13,7 @@ import {
   residents,
   staff,
 } from "@/db/schema";
-import { assertRole, assertCareStaff } from "@/lib/rbac";
+import { assertRole } from "@/lib/rbac";
 import { writeAudit, requestContext, auditActor } from "@/lib/audit";
 import { pinCheck } from "@/lib/pin";
 import { isMedicationIssue } from "@/lib/medication";
@@ -225,7 +225,7 @@ export async function recordAdministration(
   _prev: RecordDoseState,
   formData: FormData,
 ): Promise<RecordDoseState> {
-  const staffMember = await assertCareStaff();
+  const staffMember = await assertRole("support_officer"); // no agency access
 
   const parsedOutcome = z.enum(outcomeValues).safeParse(String(formData.get("outcome") ?? ""));
   if (!parsedOutcome.success) return { error: "Choose an outcome." };
@@ -432,7 +432,7 @@ export async function editPrnEffectNote(
   _prev: PrnEffectNoteState,
   formData: FormData,
 ): Promise<PrnEffectNoteState> {
-  const staffMember = await assertCareStaff();
+  const staffMember = await assertRole("support_officer"); // no agency access
   const note = String(formData.get("prnEffectNote") ?? "").trim().slice(0, 2000);
   if (!note) return { error: "Write the effect note first." };
 

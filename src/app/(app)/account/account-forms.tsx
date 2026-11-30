@@ -5,7 +5,12 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { changePassword, setPin, type AccountState } from "./actions";
+import {
+  changePassword,
+  reauthWithMicrosoft,
+  setPin,
+  type AccountState,
+} from "./actions";
 
 function Feedback({ state }: { state: AccountState }) {
   if (state.error) {
@@ -72,7 +77,27 @@ export function ChangePasswordForm() {
   );
 }
 
-export function SetPinForm({ hasPin }: { hasPin: boolean }) {
+/** Microsoft users whose sign-in is too old to set a PIN (step-up). */
+export function MicrosoftReauthForm() {
+  return (
+    <form action={reauthWithMicrosoft} className="max-w-sm space-y-4">
+      <p className="text-sm text-muted-foreground">
+        To keep your PIN safe, confirm it&rsquo;s you by signing in with
+        Microsoft again. You&rsquo;ll come straight back here.
+      </p>
+      <Button type="submit">Sign in again with Microsoft</Button>
+    </form>
+  );
+}
+
+export function SetPinForm({
+  hasPin,
+  confirmWithPassword = true,
+}: {
+  hasPin: boolean;
+  /** false for Microsoft users, who just re-authenticated instead. */
+  confirmWithPassword?: boolean;
+}) {
   const [state, action, pending] = useActionState<AccountState, FormData>(
     setPin,
     {},
@@ -103,16 +128,18 @@ export function SetPinForm({ hasPin }: { hasPin: boolean }) {
           required
         />
       </div>
-      <div className="space-y-1.5">
-        <Label htmlFor="currentPassword">Confirm with your password</Label>
-        <Input
-          id="currentPassword"
-          name="currentPassword"
-          type="password"
-          autoComplete="current-password"
-          required
-        />
-      </div>
+      {confirmWithPassword ? (
+        <div className="space-y-1.5">
+          <Label htmlFor="currentPassword">Confirm with your password</Label>
+          <Input
+            id="currentPassword"
+            name="currentPassword"
+            type="password"
+            autoComplete="current-password"
+            required
+          />
+        </div>
+      ) : null}
       <Button type="submit" disabled={pending}>
         {pending ? "Saving…" : hasPin ? "Update PIN" : "Save PIN"}
       </Button>

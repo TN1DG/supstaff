@@ -199,6 +199,11 @@ export const staff = pgTable("staff", {
   isAdmin: boolean("is_admin").notNull().default(false),
   passwordHash: text("password_hash").notNull(),
   mustChangePassword: boolean("must_change_password").notNull().default(true),
+  /**
+   * Microsoft Entra object ID (`oid`), saved on first Microsoft sign-in.
+   * Matched on every later sign-in — never the email, which can be reassigned.
+   */
+  entraOid: text("entra_oid").unique(),
   pinHash: text("pin_hash"),
   phone: text("phone"),
   active: boolean("active").notNull().default(true),

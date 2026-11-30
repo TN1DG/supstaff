@@ -10,6 +10,10 @@ for the full build plan.
 - **Auth / roles**: server code uses `requireStaff` / `requireRole` / `assertRole`
   from `@/lib/rbac`. Client components import role constants from `@/lib/roles`
   only (never `@/lib/rbac` — it pulls in argon2 and the DB).
+- **Agency (bank) staff**: every new page, route or action that shows
+  handovers, medication or resident personal details must apply the rules in
+  `@/lib/agency` (`canAccessHandover`, `agencyHandoverWhere`) or require
+  `support_officer`. Sign-in rules live in `@/lib/sso-policy`.
 - **Mutations**: server actions in a `actions.ts` next to the route. Every
   create/update/delete wraps the write **and** `writeAudit(tx, …)` in one
   `db.transaction(…)`. Validate input with zod. Return a typed `…State` for

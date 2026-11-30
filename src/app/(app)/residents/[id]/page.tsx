@@ -5,6 +5,7 @@ import { and, eq } from "drizzle-orm";
 import { getDb } from "@/db";
 import { residents } from "@/db/schema";
 import { requireCareStaff, hasRole } from "@/lib/rbac";
+import { isAgency } from "@/lib/sso-policy";
 import { RESIDENT_STATUS_META, riskFlagDescription } from "@/lib/residents";
 import { PageHeader } from "@/components/page-header";
 import { StatusBadge } from "@/components/status-badge";
@@ -31,6 +32,8 @@ export default async function ResidentPage({
 
   const canEdit = hasRole(staff.role, "support_officer");
   const isManager = hasRole(staff.role, "manager");
+  // Agency staff see name, room, status, risk flags and support notes only.
+  const agency = isAgency(staff.role);
   const displayName = resident.preferredName
     ? `${resident.preferredName} ${resident.lastName}`
     : `${resident.firstName} ${resident.lastName}`;
@@ -54,16 +57,20 @@ export default async function ResidentPage({
             <CardTitle className="text-base">Details</CardTitle>
           </CardHeader>
           <CardContent className="space-y-3 text-sm">
-            <Row label="Full name">
-              {resident.firstName} {resident.lastName}
-            </Row>
-            <Row label="Date of birth">{resident.dateOfBirth ?? "—"}</Row>
-            <Row label="Admitted">{resident.admissionDate ?? "—"}</Row>
-            <Row label="Key worker">
-              {resident.keyWorker?.name ?? (
-                <span className="text-accent-foreground">Not assigned</span>
-              )}
-            </Row>
+            {agency ? null : (
+              <>
+                <Row label="Full name">
+                  {resident.firstName} {resident.lastName}
+                </Row>
+                <Row label="Date of birth">{resident.dateOfBirth ?? "—"}</Row>
+                <Row label="Admitted">{resident.admissionDate ?? "—"}</Row>
+                <Row label="Key worker">
+                  {resident.keyWorker?.name ?? (
+                    <span className="text-accent-foreground">Not assigned</span>
+                  )}
+                </Row>
+              </>
+            )}
             <Row label="Status">
               <StatusBadge tone={RESIDENT_STATUS_META[resident.status].tone}>
                 {RESIDENT_STATUS_META[resident.status].label}
@@ -108,14 +115,16 @@ export default async function ResidentPage({
           </div>
         ) : null}
 
-        <div className="lg:col-span-3">
-          <MedicationsCard
-            residentId={resident.id}
-            siteId={staff.siteId}
-            canEdit={canEdit}
-            isManager={isManager}
-          />
-        </div>
+        {agency ? null : (
+          <div className="lg:col-span-3">
+            <MedicationsCard
+              residentId={resident.id}
+              siteId={staff.siteId}
+              canEdit={canEdit}
+              isManager={isManager}
+            />
+          </div>
+        )}
       </div>
     </>
   );

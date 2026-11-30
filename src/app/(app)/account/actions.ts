@@ -6,6 +6,8 @@ import { z } from "zod";
 import { getDb } from "@/db";
 import { staff } from "@/db/schema";
 import { assertStaff } from "@/lib/rbac";
+import { signIn } from "@/lib/auth";
+import { stepUpSatisfied } from "@/lib/sso-policy";
 import { writeAudit, requestContext, auditActor } from "@/lib/audit";
 import { hashSecret, isValidPin } from "@/lib/password";
 import { firstIssue } from "@/lib/forms";
@@ -52,6 +54,9 @@ export async function changePassword(
   formData: FormData,
 ): Promise<AccountState> {
   const me = await assertStaff();
+  if (me.authMethod === "microsoft") {
+    return { error: "You sign in with Microsoft, so there's no Supstaff password to change." };
+  }
   const parsed = passwordSchema.safeParse({
     currentPassword: formData.get("currentPassword"),
     newPassword: formData.get("newPassword"),
@@ -90,7 +95,9 @@ export async function changePassword(
 
 const pinSchema = z
   .object({
-    currentPassword: z.string().min(1, "Confirm with your password"),
+    // Password users confirm with their password; Microsoft users instead
+    // need a fresh Microsoft sign-in (step-up), checked in setPin.
+    currentPassword: z.string().optional(),
     pin: z.string(),
     confirm: z.string(),
   })
@@ -105,7 +112,7 @@ export async function setPin(
 ): Promise<AccountState> {
   const me = await assertStaff();
   const parsed = pinSchema.safeParse({
-    currentPassword: formData.get("currentPassword"),
+    currentPassword: formData.get("currentPassword") ?? undefined,
     pin: formData.get("pin"),
     confirm: formData.get("confirm"),
   });
@@ -116,8 +123,17 @@ export async function setPin(
     return { error: "Your PIN must be 4 to 6 digits." };
   }
 
-  const blocked = await confirmPassword(me.id, parsed.data.currentPassword);
-  if (blocked) return blocked;
+  if (me.authMethod === "microsoft") {
+    if (!stepUpSatisfied(me.authMethod, me.authAt, Math.floor(Date.now() / 1000))) {
+      return {
+        error: "For security, sign in with Microsoft again, then set your PIN.",
+      };
+    }
+  } else {
+    if (!parsed.data.currentPassword) return { error: "Confirm with your password" };
+    const blocked = await confirmPassword(me.id, parsed.data.currentPassword);
+    if (blocked) return blocked;
+  }
 
   const db = getDb();
   const ctx = await requestContext();
@@ -141,4 +157,13 @@ export async function setPin(
 
   revalidatePath("/account/pin");
   return { ok: "Signing PIN saved." };
+}
+
+/** Fresh Microsoft sign-in (forces the password prompt), then back to the PIN page. */
+export async function reauthWithMicrosoft() {
+  await signIn(
+    "microsoft-entra-id",
+    { redirectTo: "/account/pin" },
+    { prompt: "login" },
+  );
 }

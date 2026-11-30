@@ -36,7 +36,14 @@ export const NAV: NavSection[] = [
         icon: "HeartHandshake",
         audience: "care",
       },
-      { title: "Medication", href: "/medication", icon: "Pill", audience: "care" },
+      // Agency (bank) staff have no medication access.
+      {
+        title: "Medication",
+        href: "/medication",
+        icon: "Pill",
+        audience: "care",
+        minRole: "support_officer",
+      },
       {
         title: "Waking night",
         href: "/waking-night",

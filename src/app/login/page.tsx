@@ -1,13 +1,20 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
-import { auth } from "@/lib/auth";
+import { auth, MICROSOFT_ENABLED } from "@/lib/auth";
+import { SIGN_IN_ERRORS } from "@/lib/sso-policy";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import { microsoftSignIn } from "./actions";
 import { LoginForm } from "./login-form";
 
 export const metadata: Metadata = { title: "Sign in" };
 
-export default async function LoginPage() {
+export default async function LoginPage({ searchParams }: PageProps<"/login">) {
   const session = await auth();
   if (session?.user?.id) redirect("/");
+  const sp = await searchParams;
+  const errorMessage =
+    typeof sp.error === "string" ? SIGN_IN_ERRORS[sp.error] : undefined;
 
   return (
     <main className="grid min-h-dvh place-items-center bg-gradient-to-b from-secondary/60 to-background px-4 py-12">
@@ -22,7 +29,26 @@ export default async function LoginPage() {
           </p>
         </div>
 
-        <div className="rounded-2xl border bg-card p-6 shadow-sm">
+        <div className="space-y-5 rounded-2xl border bg-card p-6 shadow-sm">
+          {errorMessage ? (
+            <Alert variant="destructive">
+              <AlertDescription>{errorMessage}</AlertDescription>
+            </Alert>
+          ) : null}
+          {MICROSOFT_ENABLED ? (
+            <>
+              <form action={microsoftSignIn}>
+                <Button type="submit" className="w-full" size="lg">
+                  Sign in with Microsoft
+                </Button>
+              </form>
+              <div className="flex items-center gap-3 text-xs text-muted-foreground">
+                <span className="h-px flex-1 bg-border" />
+                Agency staff
+                <span className="h-px flex-1 bg-border" />
+              </div>
+            </>
+          ) : null}
           <LoginForm />
         </div>
 

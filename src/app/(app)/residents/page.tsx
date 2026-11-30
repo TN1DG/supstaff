@@ -5,6 +5,8 @@ import { getDb } from "@/db";
 import { residents } from "@/db/schema";
 import { requireCareStaff, hasRole } from "@/lib/rbac";
 import { RESIDENT_STATUS_META, riskFlagDescription } from "@/lib/residents";
+import { isAgency } from "@/lib/sso-policy";
+import { residentDisplayName } from "@/lib/agency";
 import { PageHeader } from "@/components/page-header";
 import { StatusBadge } from "@/components/status-badge";
 import { TooltipStatusBadge } from "@/components/tooltip-status-badge";
@@ -31,6 +33,8 @@ export default async function ResidentsPage() {
   });
 
   const canEdit = hasRole(staff.role, "support_officer");
+  // Agency staff: display name, room, flags only (no legal name, key worker).
+  const agency = isAgency(staff.role);
 
   return (
     <>
@@ -65,7 +69,7 @@ export default async function ResidentsPage() {
               <TableRow>
                 <TableHead>Name</TableHead>
                 <TableHead>Room</TableHead>
-                <TableHead>Key worker</TableHead>
+                {agency ? null : <TableHead>Key worker</TableHead>}
                 <TableHead>Flags</TableHead>
                 <TableHead>Status</TableHead>
               </TableRow>
@@ -75,19 +79,23 @@ export default async function ResidentsPage() {
                 <TableRow key={r.id} className="cursor-pointer">
                   <TableCell className="font-medium">
                     <Link href={`/residents/${r.id}`} className="hover:underline">
-                      {r.preferredName
-                        ? `${r.preferredName} (${r.firstName}) ${r.lastName}`
-                        : `${r.firstName} ${r.lastName}`}
+                      {agency
+                        ? residentDisplayName(r)
+                        : r.preferredName
+                          ? `${r.preferredName} (${r.firstName}) ${r.lastName}`
+                          : `${r.firstName} ${r.lastName}`}
                     </Link>
                   </TableCell>
                   <TableCell className="text-muted-foreground">
                     {r.room ?? "—"}
                   </TableCell>
-                  <TableCell className="text-muted-foreground">
-                    {r.keyWorker?.name ?? (
-                      <span className="text-accent-foreground">Not assigned</span>
-                    )}
-                  </TableCell>
+                  {agency ? null : (
+                    <TableCell className="text-muted-foreground">
+                      {r.keyWorker?.name ?? (
+                        <span className="text-accent-foreground">Not assigned</span>
+                      )}
+                    </TableCell>
+                  )}
                   <TableCell>
                     <div className="flex flex-wrap gap-1">
                       {r.riskFlags.length === 0 ? (

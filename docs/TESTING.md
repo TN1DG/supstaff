@@ -45,11 +45,11 @@ _Last updated: 25 Nov 2026_
 | [Medication (eMAR)](#1-medication-emar) | 58 | 7 | 0 | 0 | 47 |
 | [Handovers](#2-handovers) | 10 | 0 | 0 | 0 | see plan |
 | [Night checks](#3-night-checks) | 24 | 1 | 0 | 0 | 27 |
-| [Auth, roles & security](#4-auth-roles--security) | 22 | 0 | 0 | 0 | 22 |
+| [Auth, roles & security](#4-auth-roles--security) | 44 | 0 | 9 | 0 | 26 |
 | [Residents & staff](#5-residents--staff) | 4 | 0 | 0 | 0 | 17 |
 | [UI, colour-coding & audit](#6-ui-colour-coding--audit-log) | 13 | 0 | 0 | 0 | 10 |
 | [Cron, outbox & deployment](#7-cron-outbox--deployment) | 6 (+ some in Security) | (in Night checks) | 9 | 0 | 10 |
-| **Total** | **137** | **8** | **9** | **0** | **133 + handover plan** |
+| **Total** | **159** | **8** | **18** | **0** | **137 + handover plan** |
 
 **Automated run:** 139 / 139 green = 131 behaving correctly + 8 known gaps confirmed.
 
@@ -61,6 +61,7 @@ Add a row every time you test something, manual or automated.
 
 | Date | Who | What was run | Result | Notes |
 |---|---|---|---|---|
+| 30 Nov 2026 (eve) | Claude (for TN1DG) | Full suite after Microsoft sign-in + agency view, plus manual 4c in a container | 167 / 167 green (159 ✅, 8 ⚠️); 4c ✅ except needs-tenant rows | Found + fixed: "outstanding tasks" panel showed agency staff an older handover. |
 | 30 Nov 2026 | Claude (for TN1DG) | Full suite after portability work (pg driver, Docker) + container checks 7b | 145 / 145 green (137 ✅, 8 ⚠️); 7b ✅ except OPS-D-10 | Docker tested on a stand-in Node 22 base image (registries blocked in sandbox). Migrations + all seed scripts also run against a real Postgres 16. |
 | 25 Nov 2026 | Claude (for TN1DG) | Full automated suite (`npm test`), first run | 139 / 139 green (131 ✅, 8 ⚠️) | Checked under host timezones UTC, New York and Tokyo as well as UK: same result. |
 | _before 25 Nov 2026_ | TN1DG | Manual testing of handovers / medication / night checks | **Not recorded** | No results were saved in the repo: every box in `handover-test-plan.md` is unticked and there was no test framework. **Please fill in anything you remember passing or failing** in the checklists below. |
@@ -353,6 +354,42 @@ Concurrent-edit conflict detection, one-handover-per-shift race, submit with PIN
 | SEC-M-22 | Every PIN-signed action writes actor, IP, user-agent to audit | Yes | ⬜ |
 
 ---
+
+
+### 4b. Automated: Microsoft sign-in, agency access & shift windows (`tests/auth/sso-policy.test.ts`, `tests/auth/agency-shifts.test.ts`)
+
+| ID | What it checks | Status |
+|---|---|---|
+| SSO-01 | Before Microsoft is configured, every role can use a password | ✅ |
+| SSO-02 | Once configured, only agency (bank) staff can use a password | ✅ |
+| SSO-03 | Microsoft account matched by linked `oid` first | ✅ |
+| SSO-04 | First Microsoft sign-in links by email | ✅ |
+| SSO-05 | Reused email already linked to another `oid` is refused | ✅ |
+| SSO-06 | Unknown Microsoft account refused (`not_registered`) | ✅ |
+| SSO-07 | Inactive account / ended agency engagement refused | ✅ (2 cases) |
+| SSO-08 | Session re-checks staff row every 5 min (and old tokens at once) | ✅ |
+| SSO-09 | PIN step-up: allowed up to 10 min after Microsoft sign-in, refused 1 s later / 2 h later | ✅ (3 cases) |
+| SSO-10 | Only a single-tenant issuer enables Microsoft (`common`/`organizations` refused) | ✅ |
+| AG-01 | Agency: tonight's + previous shift handover only; permanent staff all | ✅ (2 cases) |
+| SH-01…07 | Shift windows at 03:00, 14:00 overlap, 20:50 overlap, 08:00 boundary, 07:59, BST, older shifts excluded | ✅ |
+
+### 4c. Microsoft sign-in & agency view (manual, run 30 Nov 2026 by Claude in a container, dummy tenant)
+
+| ID | Steps | Expected | Status |
+|---|---|---|---|
+| SSO-M-01 | Login page with Microsoft configured | "Sign in with Microsoft" + "Agency staff" password form | ✅ |
+| SSO-M-02 | Manager / support officer sign in with correct password | Refused with "use Microsoft" (`microsoft_required`) | ✅ |
+| SSO-M-03 | Agency (Cara) signs in with password | Signed in; session `authMethod: password` | ✅ |
+| SSO-M-04 | Microsoft configured off | No Microsoft button; support officer signs in by password, sees all handovers + medication | ✅ |
+| SSO-M-05 | Real Microsoft round trip on a real tenant: first sign-in links `entra_oid`, audit `staff.microsoft_linked` | | ⬜ needs a tenant |
+| SSO-M-06 | Deactivate a signed-in user in Supstaff | Session ends within 5 min | ⬜ |
+| SSO-M-07 | Microsoft user sets PIN: stale → "Sign in again with Microsoft"; fresh → PIN form with no password field | | ⬜ needs a tenant |
+| AG-M-01 | Agency at 20:35: handover list shows today's early + late only (incl. "outstanding tasks" panel) | Only allowed shifts | ✅ (panel leak found + fixed) |
+| AG-M-02 | Agency opens older handover by URL (view / edit / PDF) | 404 | ✅ |
+| AG-M-03 | Agency opens /medication, a round, PRN | Redirect to /denied; Medication hidden in menu | ✅ |
+| AG-M-04 | Agency opens a resident | Risk flags + support notes; no DOB, full name, admission, key worker, medicines | ✅ |
+| AG-M-05 | Agency on night checks | Allowed (200) | ✅ |
+| AG-M-06 | MAR PDF route (`medication/reports/mar/[residentId]/pdf`) for agency | 403 | ⬜ file too deeply nested for Claude to read — check its `guardRoute("manager")` |
 
 ## 5. Residents & staff
 

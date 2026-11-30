@@ -128,6 +128,25 @@ fill in `AUTH_SECRET` and `CRON_SECRET`, then `docker compose up --build`.
 - **Manager** — full access, including staff management, the audit log and
   (later) insights. Holds the technical `admin` flag.
 
+### Signing in
+
+| Who | How | Can see / do |
+| --- | --- | --- |
+| Managers, support officers | **Microsoft work account** (Entra ID, one tenant) | Everything their role allows |
+| Agency (bank) staff | Supstaff email + password | Handovers for the **current and previous shift** only · night checks · building reports · residents' name, room, risk flags and support notes. **No medication**, no date of birth, legal full name, admission date, key worker or medicines. |
+
+- Microsoft accounts are linked to a staff record by email **once**, then by the
+  account's immutable object ID (`staff.entra_oid`). A reused email that's
+  already linked to someone else is refused.
+- Until the three `AUTH_MICROSOFT_ENTRA_ID_*` variables are set, passwords work
+  for everyone (local dev, demos), so a fresh install can't lock you out.
+- Sessions re-read the staff row every 5 minutes: deactivating someone, ending
+  an agency engagement or changing a role takes effect within 5 minutes.
+- Microsoft users set their signing PIN within 10 minutes of a fresh Microsoft
+  sign-in (step-up) instead of confirming with a password.
+- Shift times (`src/lib/shifts.ts`, UK time): early 08:00–16:00, late
+  13:00–21:00, night 20:45–08:00.
+
 Actions that must be legally attributable (handover submit, night-check
 complete, medication sign-off, publishing welfare rules) additionally require a short **signing PIN**
 so staff can confirm identity quickly on a shared office desktop.

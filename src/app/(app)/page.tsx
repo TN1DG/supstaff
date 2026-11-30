@@ -34,7 +34,7 @@ const QUICK_LINKS = [
     href: "/residents",
     icon: "Users",
     title: "Residents",
-    body: "Rooms, key workers and support notes.",
+    body: "Rooms, risk flags and support notes.",
   },
 ];
 

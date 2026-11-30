@@ -2,6 +2,7 @@ import { guardRoute } from "@/lib/rbac";
 import { rateLimitHit } from "@/lib/rate-limit";
 import { buildHandoverPayload, shiftLabel } from "@/lib/handover-payload";
 import { renderHandoverPdf } from "@/lib/handover-pdf";
+import { canAccessHandover } from "@/lib/agency";
 
 export const dynamic = "force-dynamic";
 
@@ -27,6 +28,9 @@ export async function GET(
   let payload;
   try {
     payload = await buildHandoverPayload(id, staff.siteId);
+    if (!canAccessHandover(staff, { handoverDate: payload.date, shift: payload.shift })) {
+      throw new Error("not allowed");
+    }
   } catch {
     return new Response("Not found", { status: 404 });
   }

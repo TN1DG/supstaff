@@ -6,6 +6,7 @@ import { getDb } from "@/db";
 import { handovers } from "@/db/schema";
 import { requireCareStaff } from "@/lib/rbac";
 import { hasRole } from "@/lib/roles";
+import { agencyHandoverWhere } from "@/lib/agency";
 import { shiftLabel } from "@/lib/handover-payload";
 import { PageHeader } from "@/components/page-header";
 import { StatusBadge } from "@/components/status-badge";
@@ -45,6 +46,7 @@ export default async function HandoversPage({
   const list = await db.query.handovers.findMany({
     where: and(
       eq(handovers.siteId, staff.siteId),
+      agencyHandoverWhere(staff),
       shiftFilter ? eq(handovers.shift, shiftFilter) : undefined,
       from ? gte(handovers.handoverDate, from) : undefined,
       to ? lte(handovers.handoverDate, to) : undefined,
@@ -70,6 +72,7 @@ export default async function HandoversPage({
     where: and(
       eq(handovers.siteId, staff.siteId),
       eq(handovers.status, "submitted"),
+      agencyHandoverWhere(staff),
     ),
     orderBy: [desc(handovers.submittedAt)],
     with: {
