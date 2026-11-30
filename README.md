@@ -69,7 +69,8 @@ Change history: [`docs/PROGRESS.md`](docs/PROGRESS.md)
 | `npm run dev` | Dev server |
 | `npm run build` / `start` | Production build / serve |
 | `npm run typecheck` | `tsc --noEmit` |
-| `npm test` | Unit tests (welfare engine, rules, time zones) |
+| `npm test` | Unit tests next to the code (welfare engine, rules, time zones) + the behaviour suite in `tests/`, tracked in `docs/TESTING.md` |
+| `npm run test:watch` | Re-run tests on save |
 | `npm run lint` | ESLint |
 | `npm run db:push` | Push schema to the database |
 | `npm run db:generate` | Generate a SQL migration from schema changes |

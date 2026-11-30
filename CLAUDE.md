@@ -21,5 +21,6 @@ for the full build plan.
 - **UI**: shadcn/ui (radix base) in `src/components/ui`. Theme tokens in
   `globals.css` — sage-green primary, amber/coral for alerts, never a harsh red.
   Desktop-first. Forms: server action + `useActionState`, no react-hook-form.
-- Run `npm run typecheck && npm run lint && npm run build` before calling a
-  change done.
+- Run `npm run typecheck && npm run lint && npm test && npm run build` before
+  calling a change done. Tests live in `tests/`; the tracker is `docs/TESTING.md`
+  (add a row for every new test or bug found).
