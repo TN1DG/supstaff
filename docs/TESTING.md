@@ -48,8 +48,8 @@ _Last updated: 25 Nov 2026_
 | [Auth, roles & security](#4-auth-roles--security) | 22 | 0 | 0 | 0 | 22 |
 | [Residents & staff](#5-residents--staff) | 4 | 0 | 0 | 0 | 17 |
 | [UI, colour-coding & audit](#6-ui-colour-coding--audit-log) | 13 | 0 | 0 | 0 | 10 |
-| [Cron, outbox & deployment](#7-cron-outbox--deployment) | (in Security) | (in Night checks) | 0 | 0 | 9 |
-| **Total** | **131** | **8** | **0** | **0** | **132 + handover plan** |
+| [Cron, outbox & deployment](#7-cron-outbox--deployment) | 6 (+ some in Security) | (in Night checks) | 9 | 0 | 10 |
+| **Total** | **137** | **8** | **9** | **0** | **133 + handover plan** |
 
 **Automated run:** 139 / 139 green = 131 behaving correctly + 8 known gaps confirmed.
 
@@ -61,6 +61,7 @@ Add a row every time you test something, manual or automated.
 
 | Date | Who | What was run | Result | Notes |
 |---|---|---|---|---|
+| 30 Nov 2026 | Claude (for TN1DG) | Full suite after portability work (pg driver, Docker) + container checks 7b | 145 / 145 green (137 ✅, 8 ⚠️); 7b ✅ except OPS-D-10 | Docker tested on a stand-in Node 22 base image (registries blocked in sandbox). Migrations + all seed scripts also run against a real Postgres 16. |
 | 25 Nov 2026 | Claude (for TN1DG) | Full automated suite (`npm test`), first run | 139 / 139 green (131 ✅, 8 ⚠️) | Checked under host timezones UTC, New York and Tokyo as well as UK: same result. |
 | _before 25 Nov 2026_ | TN1DG | Manual testing of handovers / medication / night checks | **Not recorded** | No results were saved in the repo: every box in `handover-test-plan.md` is unticked and there was no test framework. **Please fill in anything you remember passing or failing** in the checklists below. |
 
@@ -428,6 +429,32 @@ Concurrent-edit conflict detection, one-handover-per-shift race, submit with PIN
 | OPS-M-07 | `CRON_SECRET` set in Vercel env | Yes | ⬜ |
 | OPS-M-08 | `npm run typecheck && npm run lint && npm run build && npm test` | All green before every push | ⬜ |
 | OPS-M-09 | Production timezone check (BUG-01) | Record what `new Date().getTimezoneOffset()` is on Vercel | ⬜ |
+
+### 7a. Automated: cron schedule parsing for the Docker cron runner (`tests/ops/cron-schedule.test.ts`)
+
+| ID | What it checks | Status |
+|---|---|---|
+| OPS-CRON-01 | `0 3 * * *` fires at 03:00 UTC only | ✅ |
+| OPS-CRON-02 | `*/n` steps and comma lists match correctly | ✅ |
+| OPS-CRON-03 | Unsupported (`1-5` ranges) or malformed expressions throw instead of mis-scheduling | ✅ |
+| OPS-CRON-04 | Every cron in the real `vercel.json` loads (outbox + night-checks) | ✅ |
+| OPS-CRON-05 | Config with no `crons` array gives no jobs | ✅ |
+| OPS-CRON-06 | Same minute key within a minute, so a job fires at most once | ✅ |
+
+### 7b. Container deployment (manual, run 30 Nov 2026 by Claude in a sandbox)
+
+| ID | Steps | Expected | Status |
+|---|---|---|---|
+| OPS-D-01 | `docker build` | Image builds with no Google Fonts / internet access beyond npm | ✅ |
+| OPS-D-02 | `node migrate.cjs` on an empty Postgres 16, then again | All migrations applied; second run is a no-op | ✅ |
+| OPS-D-03 | `node seed.cjs --demo` | Site, manager and 4 residents created | ✅ |
+| OPS-D-04 | `GET /api/health` and `?db=1` | `{"ok":true}` / `{"ok":true,"db":"up"}` | ✅ |
+| OPS-D-05 | Sign in as seeded manager via Auth.js credentials | Session issued; redirected to `/welcome` (must change password) | ✅ |
+| OPS-D-06 | `node cron.cjs` with every-minute schedules | Both cron routes return 200; unauthenticated call gets 401 | ✅ |
+| OPS-D-07 | Render a PDF with `@react-pdf/renderer` inside the container | Valid `%PDF` output | ✅ |
+| OPS-D-08 | Process user inside container | uid 1000 (non-root) | ✅ |
+| OPS-D-09 | `TZ=Europe/London` in image | 00:30 UTC on 1 Jul reads as 01:30 local (BUG-01 mitigated in containers only) | ✅ |
+| OPS-D-10 | Same checks on the real `node:22-bookworm-slim` base and on Azure | | ⬜ |
 
 ---
 

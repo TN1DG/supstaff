@@ -5,8 +5,10 @@ service — handovers, medication (eMAR), welfare checks, night building checks
 and maintenance reports in one place, with every action timestamped and auditable for the
 manager.
 
-Built with Next.js 16 (App Router) · Drizzle ORM · Neon Postgres · Auth.js ·
-Tailwind + shadcn/ui, deployed on Vercel.
+Built with Next.js 16 (App Router) · Drizzle ORM · Postgres (node-postgres
+driver) · Auth.js · Tailwind + shadcn/ui. Deploys to **Vercel** (with Neon) or
+as a **Docker image** to any cloud (Azure, AWS, Oracle) with any Postgres 15+ —
+see [Running in Docker](#running-in-docker--a-customers-cloud).
 
 ## Status
 
@@ -42,8 +44,8 @@ Change history: [`docs/PROGRESS.md`](docs/PROGRESS.md)
    Or point `DATABASE_URL` in `.env.local` at any Postgres 15+ instance.
 
 3. **Env** — copy `.env.example` to `.env.local` and fill in `AUTH_SECRET`
-   (`openssl rand -base64 32`). `DATABASE_URL` / `BLOB_READ_WRITE_TOKEN` come
-   from Vercel.
+   (`openssl rand -base64 32`). On Vercel, `DATABASE_URL` comes from the Neon
+   integration; anywhere else, point it at your own Postgres.
 
 4. **Schema + seed**
 
@@ -78,6 +80,38 @@ Change history: [`docs/PROGRESS.md`](docs/PROGRESS.md)
 | `npm run seed` | Seed site + manager (`-- --demo` for demo data) |
 | `npm run seed:maintenance` | Seed a housing officer + demo building reports |
 | `npm run seed:welfare` | Publish default welfare rules, plans + demo welfare activity |
+| `npm run build:ops` | Bundle `migrate` / `seed` / `cron` entrypoints for the Docker image |
+
+## Running in Docker / a customer's cloud
+
+One image runs every role. Builds need no internet access beyond the npm
+registry (fonts are self-hosted), and the app runs as a non-root user.
+
+```bash
+docker build -t supstaff .
+
+# every deploy — idempotent, safe with several replicas (advisory lock)
+docker run --rm -e DATABASE_URL=... supstaff node migrate.cjs
+# first deploy only — creates the site + manager, prints a temp password
+docker run --rm -e DATABASE_URL=... supstaff node seed.cjs
+
+# the app
+docker run -p 3000:3000 -e DATABASE_URL=... -e AUTH_SECRET=... \
+  -e AUTH_URL=https://supstaff.example.org -e CRON_SECRET=... supstaff
+# scheduled jobs — reads the same schedules as vercel.json (UTC)
+docker run -e APP_URL=http://<app-host>:3000 -e CRON_SECRET=... supstaff node cron.cjs
+```
+
+Or everything on one machine, with its own Postgres: `cp .env.example .env`,
+fill in `AUTH_SECRET` and `CRON_SECRET`, then `docker compose up --build`.
+
+| Concern | How it works in a container |
+| --- | --- |
+| Database | Any Postgres 15+ via `DATABASE_URL` (Azure Database for PostgreSQL, RDS, Neon…). Use `?sslmode=require` for hosted ones. |
+| Health probe | `GET /api/health` (process up) · `GET /api/health?db=1` (can reach Postgres, 503 if not). |
+| Scheduled jobs | `node cron.cjs`, or the platform's scheduler (e.g. Azure Container Apps jobs) calling `/api/cron/*` with `Authorization: Bearer $CRON_SECRET`. |
+| Timezone | Image sets `TZ=Europe/London`, matching the test suite. |
+| Base image | `node:22-bookworm-slim` by default; override with `--build-arg NODE_IMAGE=<your approved mirror>` in locked-down environments. |
 
 ## Roles
 
@@ -109,6 +143,7 @@ src/
     (app)/                       Authenticated shell + features
       residents/  staff/  audit/  account/  design/
       handovers/ welfare/ medication/ night-checks/ maintenance/ building/ insights/
-    api/auth/  api/cron/outbox/
+    api/auth/  api/cron/  api/health/
   proxy.ts       Lightweight auth gate (real checks live in layouts/actions)
+ops/             Docker entrypoints: migrate, cron runner (+ schedule parser)
 ```

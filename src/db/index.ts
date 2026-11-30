@@ -1,14 +1,14 @@
-import { neonConfig, Pool } from "@neondatabase/serverless";
-import { drizzle } from "drizzle-orm/neon-serverless";
-import ws from "ws";
+import { Pool } from "pg";
+import { drizzle } from "drizzle-orm/node-postgres";
 import * as schema from "./schema";
 
-// Neon's serverless driver needs a WebSocket implementation for pooled
-// (transaction-capable) connections. Node 22+ has a global one, but wiring
-// `ws` explicitly keeps behaviour identical across local + Vercel runtimes.
-if (!neonConfig.webSocketConstructor) {
-  neonConfig.webSocketConstructor = ws;
-}
+/*
+ * Standard node-postgres driver, so Supstaff runs on ANY Postgres 15+:
+ *   - Neon (use the pooled connection string, `sslmode=require`)
+ *   - Azure Database for PostgreSQL / AWS RDS / Oracle OCI PostgreSQL
+ *   - a local or docker-compose Postgres
+ * SSL is controlled by the connection string (`?sslmode=require`).
+ */
 
 export type Database = ReturnType<typeof createDb>;
 export type Transaction = Parameters<
@@ -24,7 +24,13 @@ function createDb() {
   if (!connectionString) {
     throw new Error("DATABASE_URL is not set");
   }
-  const pool = new Pool({ connectionString });
+  const pool = new Pool({
+    connectionString,
+    // Small by default: serverless instances and containers each hold their
+    // own pool, so keep the total under the database's connection limit.
+    max: Number(process.env.DB_POOL_MAX ?? 5),
+    idleTimeoutMillis: 30_000,
+  });
   return drizzle(pool, { schema, casing: "snake_case" });
 }
 

@@ -1,18 +1,22 @@
 import type { Metadata } from "next";
-import { Figtree, JetBrains_Mono } from "next/font/google";
+import localFont from "next/font/local";
 import "./globals.css";
 import { Providers } from "@/components/providers";
 import { Toaster } from "@/components/ui/sonner";
 
-const sans = Figtree({
+// Self-hosted (OFL, see ./fonts/LICENSE.txt) so builds never need to reach
+// Google Fonts — required for locked-down CI and customer-cloud builds.
+const sans = localFont({
+  src: "./fonts/Figtree-Variable.woff2",
   variable: "--font-sans",
-  subsets: ["latin"],
+  weight: "300 900",
   display: "swap",
 });
 
-const mono = JetBrains_Mono({
+const mono = localFont({
+  src: "./fonts/JetBrainsMono-Variable.woff2",
   variable: "--font-mono",
-  subsets: ["latin"],
+  weight: "100 800",
   display: "swap",
 });
 
